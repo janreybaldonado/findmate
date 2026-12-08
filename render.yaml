@@ -1,0 +1,55 @@
+# Free preview deployment for FindMate. See README for persistence and billing limits.
+databases:
+  - name: findmate-db
+    plan: free
+    databaseName: findmate
+    user: findmate
+
+services:
+  - type: web
+    name: findmate-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput
+    startCommand: python manage.py migrate --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
+    healthCheckPath: /api/health/
+    envVars:
+      - key: DEBUG
+        value: "0"
+      - key: SECRET_KEY
+        generateValue: true
+      # Render generates a 256-bit base64 value (44 chars); a second generated
+      # segment keeps the app's existing 50-character minimum guard intact.
+      - key: SECRET_KEY_SUFFIX
+        generateValue: true
+      - key: DB_ENGINE
+        value: postgres
+      - key: DATABASE_URL
+        fromDatabase:
+          name: findmate-db
+          property: connectionString
+      - key: ALLOWED_HOSTS
+        fromService:
+          name: findmate-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_HOSTNAME
+      - key: FRONTEND_HOST
+        fromService:
+          name: findmate-frontend
+          type: web
+          envVarKey: RENDER_EXTERNAL_HOSTNAME
+
+  - type: web
+    name: findmate-frontend
+    runtime: node
+    plan: free
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    startCommand: npm start -- -p $PORT
+    envVars:
+      - key: NEXT_PUBLIC_API_HOST
+        fromService:
+          name: findmate-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_HOSTNAME

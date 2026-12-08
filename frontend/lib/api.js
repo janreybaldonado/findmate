@@ -1,4 +1,6 @@
-export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api").replace(/\/$/, "");
+const apiHost = process.env.NEXT_PUBLIC_API_HOST;
+const defaultApiUrl = apiHost ? `https://${apiHost}/api` : "http://localhost:8000/api";
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL || defaultApiUrl).replace(/\/$/, "");
 export const TOKEN_KEY = "findmate_token";
 
 export function getToken() {

@@ -55,6 +55,13 @@ You need **Python 3.10+** and **Node.js 18+** installed (tick "Add Python to PAT
 ## Daily housekeeping
 `C:\findmate\run-daily-maintenance.bat` expires unclaimed pickups (the item returns to the catalog) and records the disposal-due list in `backend\logs\maintenance.log`. Schedule it daily in Windows Task Scheduler, enable task history, and assign an operator to review the log and task result. The script returns a non-zero exit code if maintenance fails.
 
+## Render preview deployment
+The root `render.yaml` defines a free preview with a Django API, Next.js frontend, and PostgreSQL database. To deploy it, open the Render Dashboard, choose **New → Blueprint**, connect `janreybaldonado/findmate`, and apply the blueprint. Render generates the Django secret and configures the frontend/backend hostnames and database connection.
+
+This free setup is for preview only. Render's free PostgreSQL expires after 30 days, free web services can sleep when idle, and uploaded files on the backend filesystem are not durable across restarts or deploys. Upgrade PostgreSQL before storing real claim records, add durable object storage or a paid persistent disk for uploaded photos, and configure a Render Cron Job for daily `python manage.py maintenance` runs before a pilot. Render Cron Jobs have a minimum $1/month charge plus runtime. The blueprint does not create a paid cron job or persistent disk.
+
+The production database starts empty. Do not run `seed_demo` on it; create an administrator with `python manage.py createsuperuser` from the API service's Render Shell.
+
 ## Customize
 Open http://localhost:8000/admin as admin to edit **Categories** (retention days, sensitive flag), **Locations** (replace the sample campus places with the real map), and **Privacy rules** (regex masks). Business rules (office hours, pickup deadline, retention default) are in `backend\.env`.
 

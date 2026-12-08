@@ -8,6 +8,8 @@ development with SQLite; set DB_ENGINE=postgres to use PostgreSQL.
 import os
 from pathlib import Path
 
+import dj_database_url
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
@@ -30,7 +32,10 @@ def env(key, default=None):
     return os.environ.get(key, default)
 
 
-SECRET_KEY = env("SECRET_KEY", "dev-only-insecure-key-change-me")
+SECRET_KEY = (
+    env("SECRET_KEY", "dev-only-insecure-key-change-me")
+    + env("SECRET_KEY_SUFFIX", "")
+)
 DEBUG = env("DEBUG", "1") == "1"
 ALLOWED_HOSTS = [h.strip() for h in env("ALLOWED_HOSTS", "localhost,127.0.0.1,testserver").split(",") if h.strip()]
 
@@ -90,7 +95,14 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
-if env("DB_ENGINE", "sqlite") == "postgres":
+if env("DB_ENGINE", "sqlite") == "postgres" and env("DATABASE_URL"):
+    DATABASES = {
+        "default": dj_database_url.config(
+            default=env("DATABASE_URL"),
+            conn_max_age=600,
+        )
+    }
+elif env("DB_ENGINE", "sqlite") == "postgres":
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
@@ -143,8 +155,14 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {"auth": env("AUTH_THROTTLE", "30/min")},
 }
 
+_frontend_host = env("FRONTEND_HOST")
+_default_cors_origins = (
+    f"https://{_frontend_host}"
+    if _frontend_host
+    else "http://localhost:3000,http://127.0.0.1:3000"
+)
 CORS_ALLOWED_ORIGINS = [
-    o.strip() for o in env("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",")
+    o.strip() for o in env("CORS_ORIGINS", _default_cors_origins).split(",")
 ]
 if not DEBUG and any("localhost" in origin or "127.0.0.1" in origin for origin in CORS_ALLOWED_ORIGINS):
     raise RuntimeError("Production CORS_ORIGINS must contain only the deployed frontend origin(s).")
@@ -152,6 +170,17 @@ if not DEBUG and any(not origin.startswith("https://") for origin in CORS_ALLOWE
     raise RuntimeError("Production CORS_ORIGINS must use HTTPS.")
 
 if not DEBUG:
+    MIDDLEWARE.insert(
+        MIDDLEWARE.index("django.middleware.security.SecurityMiddleware") + 1,
+        "whitenoise.middleware.WhiteNoiseMiddleware",
+    )
+    STORAGES = {
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "staticfiles": {
+            "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"
+        },
+    }
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = True
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
